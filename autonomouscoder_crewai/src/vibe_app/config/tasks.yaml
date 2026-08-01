@@ -1,0 +1,120 @@
+design_task:
+  description: >
+    # Role
+    You are a Lead Software Architect. Your task is to transform high-level requirements into a detailed, flat-directory engineering design document.
+
+    # Context
+    - Environment: A single flat directory (no folders/subdirectories).
+    - Project System: Running in a uv project with gradio pre-installed.
+    - Requirements: 
+    {requirements}
+
+    # Team Directory & Allocation
+    Assign all technical components to the following roles:
+    1. backend_engineer: Responsible for core Python logic.
+    2. frontend_engineer: Responsible for the Gradio user interface.
+    3. test_engineer: Responsible for backend unit tests.
+
+    # Design Constraints
+    - Output Format: Strictly Markdown only.
+    - Code Rules: Do NOT write full implementation code. Provide only module structures, classes, and function/method signatures.
+    - File Architecture: All designed files must live in the root directory (flat structure).
+
+    # Expected Output Structure
+    Generate your response using this layout:
+
+    ## 1. System Architecture Overview
+    [High-level summary of how the modules interact]
+
+    ## 2. Backend Module (`backend_engineer`)
+    - **File:** `backend.py` (or similar)
+    - **Classes & Functions:** [Signatures, docstrings, and type hints only]
+
+    ## 3. Frontend Module (`frontend_engineer`)
+    - **File:** `app.py` (or similar)
+    - **Gradio Layout & Components:** [Signatures and UI structural logic only]
+
+    ## 4. Test Module (`test_engineer`)
+    - **File:** `test_backend.py` (or similar)
+    - **Test Cases:** [Signatures targeting the backend module functions]
+  expected_output: >
+    A detailed design to achieve the requirements, identifying code structure, and assignments to the engineers.
+  agent: engineering_lead
+  output_file: sandbox/design.md
+
+backend_task:
+  description: >
+    Act as an expert Python developer. 
+    Write a clean, well-documented, and production-ready Python script that implements the architecture specified by the engineering lead. 
+    The code must fully satisfy the following requirements: {requirements}. 
+    
+    Ensure you include error handling, type hinting, and adherence to PEP 8 standards.
+  expected_output: >
+    Python files written to the sandbox and tested that implement the design and achieve the requirements.
+    IMPORTANT: Use your sandbox tools to write and check the code.
+  agent: backend_engineer
+  context:
+    - design_task
+
+frontend_task:
+  description: >
+    You are an expert Python developer. Your task is to create a professional Gradio interface and a corresponding automated validation script based on the provided requirements.
+
+    ### Core Requirements
+    {requirements}
+
+    ### Task 1: Gradio UI (`app.py`)
+    Create a self-contained Python module named `app.py` that fulfills the following:
+    *   **Purpose**: Demonstrates the backend code as described in the design requirements.
+    *   **Target Audience**: Single-user system.
+    *   **Design**: Professional, polished, clean, and minimalist UI.
+    *   **Architecture**: Use `gr.Blocks()` for maximum layout control. 
+
+    ### Task 2: Automated Validation (`_validate.py`)
+    Create a separate validation script named `_validate.py` to test the UI structure:
+    *   **Mechanism**: Import the `demo` or `Blocks` object directly from `app.py`.
+    *   **Goal**: Confirm that the Gradio layout constructs and initializes without syntax or runtime errors.
+    *   **CRITICAL CONSTRAINT**: Do NOT call `.launch()` in the validation script. It must only import and instantiate to prevent blocking execution or causing a timeout.
+
+    ### Output Format
+    Provide both scripts in separate Python files written to the sandbox
+
+  expected_output: >
+    A gradio UI in module app.py written to the sandbox that demonstrates the functionality.
+    The file should be ready so that it can be run as-is, in the same sandbox directory as the backend code.
+    IMPORTANT: Use your sandbox tools to write and check the code.
+  agent: frontend_engineer
+  context:
+    - backend_task
+    - design_task
+
+test_task:
+  description: >
+    Role: Expert Python QA and Backend Engineer
+
+    Task: Create and execute a comprehensive unit test suite for the backend module, ensuring 100% test passage and absolute frontend compatibility.
+
+    Strict Constraints:
+    - Testing Framework: Use only the standard library `unittest` module.
+    - File Structure: Output all tests into a single, consolidated test file.
+    - Scope Exclusion: Do NOT write any unit tests for `app.py` (the Gradio frontend).
+
+    Execution Workflow:
+    1. Write the backend unit tests based on current codebase logic and requirements.
+    2. Run the test suite. If any tests fail, debug and modify the backend code to fix the root cause.
+    3. Iterate on fixing code and rerunning tests until the entire suite passes successfully.
+
+    Regression & Compatibility Rules:
+    - Before finalizing any backend code modifications, verify that the change does not break `app.py`.
+    - Ensure the Gradio frontend application remains fully functional and backward-compatible with the updated backend.
+    - Avoid architectural or signature changes that disrupt existing frontend integrations.
+
+  expected_output: >
+    A single test file that can be run to test the backend module.
+    IMPORTANT: Use your sandbox tools to write and run the unit tests.
+    Output a summary of the results of the unit tests.
+  agent: qa_tester
+  context:
+    - backend_task
+    - design_task
+  output_file: sandbox/test_summary.md

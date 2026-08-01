@@ -1,0 +1,20 @@
+[
+    {
+        "category": "Movies",
+        "name": "Shawshank Redemption",
+        "text": "This movie was amazeballs",
+        "rating": 4.5
+    },
+    {
+        "category": "Movies",
+        "name": "Sharknado",
+        "text": "Guilty pleasure and so bad.",
+        "rating": 1.2
+    },
+    {
+        "category": "Computer games",
+        "name": "Crimson Desert",
+        "text": "Hate and love relationship",
+        "rating": 3.8
+    }
+]
