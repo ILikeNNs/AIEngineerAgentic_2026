@@ -1,0 +1,15 @@
+[project]
+name = "googlecalendar-scheduler"
+version = "0.1.0"
+description = "LangChain agent that schedules Google Calendar events with human approval"
+requires-python = ">=3.12"
+dependencies = [
+    "google-api-python-client>=2.201.0",
+    "google-auth>=2.62.0",
+    "google-auth-oauthlib>=1.5.0",
+    "langchain>=1.4.7",
+    "langchain-core>=1.6.13",
+    "langchain-openai>=1.7.2",
+    "langgraph>=1.2.16",
+    "python-dotenv>=1.2.4",
+]

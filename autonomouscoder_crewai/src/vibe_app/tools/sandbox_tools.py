@@ -7,6 +7,17 @@ import subprocess
 SANDBOX_DIR = Path(__file__).parents[3] / "sandbox"
 SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
 
+RUN_TIMEOUT_SECONDS = 300
+
+
+def _resolve_in_sandbox(filename: str) -> Path | None:
+    """Resolve filename inside the sandbox, or return None if it would escape it."""
+    sandbox = SANDBOX_DIR.resolve()
+    path = (sandbox / filename).resolve()
+    if path == sandbox or not path.is_relative_to(sandbox):
+        return None
+    return path
+
 
 def reset_sandbox() -> None:
     """Wipe the sandbox and re-initialize it as a fresh uv project with gradio."""
@@ -14,7 +25,7 @@ def reset_sandbox() -> None:
         shutil.rmtree(SANDBOX_DIR)
     SANDBOX_DIR.mkdir(parents=True)
 
-    subprocess.run(["uv", "init", "--bare", "--python", "3.13"], cwd=SANDBOX_DIR, check=True)
+    subprocess.run(["uv", "init", "--bare", "--no-workspace", "--python", "3.13"], cwd=SANDBOX_DIR, check=True)
     subprocess.run(["uv", "add", "gradio"], cwd=SANDBOX_DIR, check=True)
 
 @tool("List Sandbox Files")
@@ -40,7 +51,9 @@ def read_sandbox_file(filename: str) -> str:
     Returns:
         The file's contents, or a message if the file does not exist.
     """
-    path = SANDBOX_DIR / filename
+    path = _resolve_in_sandbox(filename)
+    if path is None:
+        return f"Invalid filename (must be inside the sandbox): {filename}"
     if not path.is_file():
         return f"No such file in the sandbox: {filename}"
     return path.read_text()
@@ -58,7 +71,9 @@ def write_sandbox_file(filename: str, content: str) -> str:
     Returns:
         A confirmation message.
     """
-    path = SANDBOX_DIR / filename
+    path = _resolve_in_sandbox(filename)
+    if path is None:
+        return f"Invalid filename (must be inside the sandbox): {filename}"
     path.write_text(content)
     return f"Wrote {len(content)} characters to {filename}."
 
@@ -69,26 +84,42 @@ def run_sandbox_python(filename: str) -> str:
     Execute a Python file from the sandbox directory inside an ephemeral
     Docker container, with the sandbox mounted as the working directory,
     using a uv run to run the code in the uv project,
-    and return whatever the script printed to stdout.
+    and return the exit code plus everything the script printed to
+    stdout and stderr (unittest results and tracebacks go to stderr).
 
     Args:
         filename: The name of the Python file to run (e.g. "solution.py").
     Returns:
-        The text printed to stdout by the executed script.
+        The exit code, stdout and stderr of the executed script.
     """
-    result = subprocess.run(
-        [
-            "docker", "run", "--rm",
-            "-v", f"{SANDBOX_DIR}:/workspace",
-            "-w", "/workspace",
-            "ghcr.io/astral-sh/uv:python3.13-bookworm-slim",
-            "uv", "run", filename,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=300,
+    path = _resolve_in_sandbox(filename)
+    if path is None:
+        return f"Invalid filename (must be inside the sandbox): {filename}"
+    if not path.is_file():
+        return f"No such file in the sandbox: {filename}"
+    relative_name = path.relative_to(SANDBOX_DIR.resolve()).as_posix()
+
+    try:
+        result = subprocess.run(
+            [
+                "docker", "run", "--rm",
+                "-v", f"{SANDBOX_DIR}:/workspace",
+                "-w", "/workspace",
+                "ghcr.io/astral-sh/uv:python3.13-bookworm-slim",
+                "uv", "run", relative_name,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=RUN_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return f"Execution of {filename} timed out after {RUN_TIMEOUT_SECONDS} seconds."
+
+    return (
+        f"Exit code: {result.returncode}\n"
+        f"--- stdout ---\n{result.stdout}\n"
+        f"--- stderr ---\n{result.stderr}"
     )
-    return result.stdout
 
 sandbox_tools = [list_sandbox_files, read_sandbox_file, write_sandbox_file, run_sandbox_python]
 

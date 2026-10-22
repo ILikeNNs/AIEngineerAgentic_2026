@@ -1,9 +1,7 @@
-from email import message
 import os
 import json
 import gradio as gr
 from openai import OpenAI
-from openai.resources.responses.responses import ResponsesConnection
 # Import modular layers
 from database import init_sql_db, log_conversation, log_contact_request
 from rag_engine import RAGEngine
@@ -14,6 +12,12 @@ load_dotenv(override=True)
 
 api_key = os.getenv('OPENAI_API_KEY')
 buildchroma = True
+
+MODEL = "gpt-5.4-nano"
+TEMPERATURE = 0.3
+# Upper bound on tool-call round trips per user message, so a looping model cannot burn tokens forever
+MAX_TOOL_ROUNDS = 5
+PDF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linkedin.pdf")
 
 # ----------------------------------------------------
 # 1. Configuration & Persona Setup
@@ -38,7 +42,7 @@ client = OpenAI()
 rag = RAGEngine(api_key=api_key)
 init_sql_db()
 if buildchroma:
-    rag.index_pdf("linkedin.pdf") 
+    rag.index_pdf(PDF_PATH)
 
 # ----------------------------------------------------
 # 3. Chat Logic
@@ -78,26 +82,30 @@ def chat(history):
 
     try:
         response = client.chat.completions.create(
-            model="gpt-5.4-nano",
+            model=MODEL,
             messages=messages,
             tools=tools,
             tool_choice="auto",
-            temperature=0.3
+            temperature=TEMPERATURE
         )
-        
+
+        tool_rounds = 0
         while response.choices[0].finish_reason=="tool_calls":
+            if tool_rounds >= MAX_TOOL_ROUNDS:
+                raise RuntimeError(f"Exceeded {MAX_TOOL_ROUNDS} tool-call rounds without a final answer.")
+            tool_rounds += 1
             message = response.choices[0].message
             responses = handle_tool_calls(message)
             messages.append(message)
             messages.extend(responses)
-            response = client.chat.completions.create(model='gpt-5.4-nano', messages=messages, tools=tools)
+            response = client.chat.completions.create(model=MODEL, messages=messages, tools=tools, temperature=TEMPERATURE)
         reply = response.choices[0].message.content
-        history += [{"role":"assistant", "content":reply}]
-        log_conversation(user_question, reply)
     except Exception as e:
         reply = f"An agent routing error occurred: {str(e)}"
-        log_conversation(user_question, reply)
-    
+
+    # Show the reply (or the error) in the chat either way, so the UI never appears to hang
+    history += [{"role":"assistant", "content":reply}]
+    log_conversation(user_question, reply)
     return history
 
 # ----------------------------------------------------

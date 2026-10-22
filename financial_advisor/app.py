@@ -1,14 +1,12 @@
 # app.py
 import asyncio
 import logging
+import re
 import gradio as gr
-from orchestrator import run_financial_research
-from agents import InputGuardrailTripwireTriggered
+from orchestrator import run_financial_research, UnsafeInputError
 from dotenv import load_dotenv
-import os
 
 load_dotenv(override=True)
-api_key = os.getenv('OPENAI_API_KEY')
 
 # --- ENABLE NATIVE AGENT TRACING LOGS ---
 # This forces the OpenAI Agents SDK to log all internal agent/guardrail states
@@ -17,21 +15,23 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 )
 # Optional: Set to DEBUG for deep payload inspection
-logging.getLogger("agents").setLevel(logging.INFO) 
+logging.getLogger("agents").setLevel(logging.INFO)
+
+# Letters, digits, dots and dashes (e.g. NVDA, BRK.B, BF-B, 7203.T). Anything else never reaches an LLM.
+TICKER_PATTERN = re.compile(r"[A-Z0-9][A-Z0-9.\-]{0,11}")
 
 def gradio_wrapper(ticker_input: str) -> str:
     """Bridge function to run async agent pipelines and handle security exceptions."""
-    if not ticker_input.strip():
+    ticker = (ticker_input or "").strip().upper()
+    if not TICKER_PATTERN.fullmatch(ticker):
         return "⚠️ Please enter a valid stock ticker (e.g., NVDA, AAPL)."
     
     try:
         # Standard synchronous wrapper execution for our async workflow
-        report_output = asyncio.run(run_financial_research(ticker_input.strip()))
+        report_output = asyncio.run(run_financial_research(ticker))
         return report_output
-    except InputGuardrailTripwireTriggered as guardrail_error:
-        # Gracefully handle and extract the guardrail payload description
-        flagged_reason = getattr(guardrail_error, 'output_info', {}).get('reason', 'Malicious activity detected.')
-        return f"❌ **Security Guardrail Triggered:** {flagged_reason}"
+    except UnsafeInputError as guardrail_error:
+        return f"❌ **Security Guardrail Triggered:** {guardrail_error.reason}"
     except Exception as e:
         return f"⚠️ An unexpected error occurred: {str(e)}"
 
