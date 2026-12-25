@@ -1,0 +1,23 @@
+# Secrets / credentials
+.env
+token.pickle
+token.json
+credentials.json
+
+# Local runtime data (may contain personal data)
+*.db
+mydigitaltwin/chroma_db/
+
+# Scratch folder the crew wipes and rewrites on every run (showcase lives in examples/review_app/)
+autonomouscoder_crewai/sandbox/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db

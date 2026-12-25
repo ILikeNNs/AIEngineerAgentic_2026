@@ -8,20 +8,31 @@ import pickle
 
 SCOPES = ['https://www.googleapis.com/auth/calendar']
 
+# Resolve credential files next to this script so the agent works from any working directory
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TOKEN_FILE = os.path.join(BASE_DIR, 'token.pickle')
+CREDENTIALS_FILE = os.path.join(BASE_DIR, 'credentials.json')
+
 def get_calendar_service():
     creds = None
-    if os.path.exists('token.pickle'):
-        with open('token.pickle', 'rb') as token:
+    if os.path.exists(TOKEN_FILE):
+        with open(TOKEN_FILE, 'rb') as token:
             creds = pickle.load(token)
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         else:
-            flow = InstalledAppFlow.from_client_secrets_file('credentials.json', SCOPES)
+            flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS_FILE, SCOPES)
             creds = flow.run_local_server(port=0)
-        with open('token.pickle', 'wb') as token:
+        with open(TOKEN_FILE, 'wb') as token:
             pickle.dump(creds, token)
     return build('calendar', 'v3', credentials=creds)
+
+def format_conflict(event):
+    """Describes an existing event; all-day events carry 'date' instead of 'dateTime'."""
+    start = event.get('start') or {}
+    start_value = start.get('dateTime') or start.get('date') or 'unknown time'
+    return f"{event.get('summary', '(no title)')} ({start_value})"
 
 @tool
 def check_availability(start_time: str, end_time: str) -> str:
@@ -44,7 +55,7 @@ def check_availability(start_time: str, end_time: str) -> str:
         if not events:
             return f"STATUS: AVAILABLE. The slot from {start_time} to {end_time} is open. You must now invoke 'create_calendar_event' to book it."
         
-        conflict_list = [f"{e.get('summary')} ({e.get('start').get('dateTime')})" for e in events]
+        conflict_list = [format_conflict(e) for e in events]
         return f"STATUS: CONFLICT DETECTED! Existing meetings: {', '.join(conflict_list)}. Do not schedule here."
     except Exception as e:
         return f"Error checking calendar: {str(e)}"
@@ -57,6 +68,7 @@ def create_calendar_event(summary: str, start_time: str, end_time: str, descript
         summary: Title of the meeting.
         start_time: ISO 8601 string format.
         end_time: ISO 8601 string format.
+        description: Optional longer description of the meeting.
     """
     try:
         service = get_calendar_service()

@@ -4,7 +4,7 @@ import chromadb
 from chromadb.utils import embedding_functions
 
 class RAGEngine:
-    def __init__(self, api_key, db_path="./chroma_db"):
+    def __init__(self, api_key, db_path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "chroma_db")):
         # Set up OpenAI embeddings
         self.embedding_fn = embedding_functions.OpenAIEmbeddingFunction(
             api_key=api_key,
@@ -18,14 +18,16 @@ class RAGEngine:
 
     def _chunk_text(self, text, chunk_size=100, overlap=30):
         """Helper to split document text into overlapping chunks."""
+        if chunk_size <= 0 or not 0 <= overlap < chunk_size:
+            raise ValueError("chunk_size must be positive and 0 <= overlap < chunk_size")
         words = text.split()
-        print(len(words))
-        print(chunk_size)
-        print(overlap)
         chunks = []
         for i in range(0, len(words), chunk_size - overlap):
             chunk = " ".join(words[i:i + chunk_size])
             chunks.append(chunk)
+            # Stop once the end is reached so no tail chunk is a pure subset of the previous one
+            if i + chunk_size >= len(words):
+                break
         return chunks
 
     def index_pdf(self, pdf_path="resume.pdf"):
@@ -42,7 +44,7 @@ class RAGEngine:
 
         print(f"📄 Processing and indexing {pdf_path}...")
         reader = PdfReader(pdf_path)
-        full_text = "".join([page.extract_text() + "\n" for page in reader.pages])
+        full_text = "".join([(page.extract_text() or "") + "\n" for page in reader.pages])
         
         chunks = self._chunk_text(full_text)
         ids = [f"chunk_{i}" for i in range(len(chunks))]
@@ -58,7 +60,7 @@ class RAGEngine:
             embedding_function=self.embedding_fn
         )
         results = collection.query(query_texts=[query], n_results=n_results)
-        for elem in results['documents'][0]:
-            print(elem)
-            print('')
-        return "\n\n".join(results['documents'][0]) if results['documents'] else ""
+        documents = results.get('documents') or []
+        if not documents or not documents[0]:
+            return ""
+        return "\n\n".join(documents[0])

@@ -1,12 +1,20 @@
 # orchestrator.py
 import asyncio
 from agents import Runner
-from agents_config import financial_data_agent, sentiment_agent, strategist_agent
+from agents_config import (
+    UnsafeInputError,
+    check_input_safety,
+    financial_data_agent,
+    sentiment_agent,
+    strategist_agent,
+)
 
 async def run_financial_research(ticker: str) -> str:
     """Executes parallel agent research and handles final aggregation synthesis."""
-    # Run the background web lookups concurrently. 
-    # If the input triggers the guardrail, this will throw an exception immediately.
+    # Check the input once, before any web search starts. Raises UnsafeInputError if flagged.
+    await check_input_safety(ticker)
+
+    # Run the background web lookups concurrently.
     data_task = Runner.run(
         starting_agent=financial_data_agent,
         input=f"Find the latest financial data for ticker: {ticker}"

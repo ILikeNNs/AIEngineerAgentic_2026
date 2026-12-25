@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 import sys
 import warnings
-from datetime import datetime
 from vibe_app.crew import VibeCodingTeam
 from .tools.sandbox_tools import reset_sandbox
 
@@ -29,34 +28,42 @@ The app should allow the user to get an average rating for each of the four cate
 """
 
 
+def build_inputs(payload=None) -> dict:
+    """
+    Build the kickoff inputs. tasks.yaml interpolates {requirements}, so it must
+    always be present. A trigger payload may override it with its own requirements.
+    """
+    inputs = {'requirements': requirements}
+    if payload is not None:
+        inputs['crewai_trigger_payload'] = payload
+        if isinstance(payload, dict) and payload.get('requirements'):
+            inputs['requirements'] = payload['requirements']
+    return inputs
+
+
 def run():
     """
     Run the crew.
     """
-    inputs = {
-        'requirements': requirements,
-    }
+    inputs = build_inputs()
 
     try:
         reset_sandbox()
         VibeCodingTeam().crew().kickoff(inputs=inputs)
     except Exception as e:
-        raise Exception(f"An error occurred while running the crew: {e}")
+        raise Exception(f"An error occurred while running the crew: {e}") from e
 
 
 def train():
     """
     Train the crew for a given number of iterations.
     """
-    inputs = {
-        "topic": "AI LLMs",
-        'current_year': str(datetime.now().year)
-    }
+    inputs = build_inputs()
     try:
         VibeCodingTeam().crew().train(n_iterations=int(sys.argv[1]), filename=sys.argv[2], inputs=inputs)
 
     except Exception as e:
-        raise Exception(f"An error occurred while training the crew: {e}")
+        raise Exception(f"An error occurred while training the crew: {e}") from e
 
 def replay():
     """
@@ -66,22 +73,19 @@ def replay():
         VibeCodingTeam().crew().replay(task_id=sys.argv[1])
 
     except Exception as e:
-        raise Exception(f"An error occurred while replaying the crew: {e}")
+        raise Exception(f"An error occurred while replaying the crew: {e}") from e
 
 def test():
     """
     Test the crew execution and returns the results.
     """
-    inputs = {
-        "topic": "AI LLMs",
-        "current_year": str(datetime.now().year)
-    }
+    inputs = build_inputs()
 
     try:
         VibeCodingTeam().crew().test(n_iterations=int(sys.argv[1]), eval_llm=sys.argv[2], inputs=inputs)
 
     except Exception as e:
-        raise Exception(f"An error occurred while testing the crew: {e}")
+        raise Exception(f"An error occurred while testing the crew: {e}") from e
 
 def run_with_trigger():
     """
@@ -94,17 +98,13 @@ def run_with_trigger():
 
     try:
         trigger_payload = json.loads(sys.argv[1])
-    except json.JSONDecodeError:
-        raise Exception("Invalid JSON payload provided as argument")
+    except json.JSONDecodeError as e:
+        raise Exception("Invalid JSON payload provided as argument") from e
 
-    inputs = {
-        "crewai_trigger_payload": trigger_payload,
-        "topic": "",
-        "current_year": ""
-    }
+    inputs = build_inputs(trigger_payload)
 
     try:
         result = VibeCodingTeam().crew().kickoff(inputs=inputs)
         return result
     except Exception as e:
-        raise Exception(f"An error occurred while running the crew with trigger: {e}")
+        raise Exception(f"An error occurred while running the crew with trigger: {e}") from e

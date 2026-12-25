@@ -1,9 +1,49 @@
-import sys
-from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 from agent import build_scheduler_agent
 from dotenv import load_dotenv
 load_dotenv(override=True)
+
+VALID_DECISIONS = ("approve", "reject", "edit")
+REJECTION_MESSAGE = "Action canceled by user."
+
+def build_resume_payload(decision, tool_call, new_title=None):
+    """Builds the HumanInTheLoopMiddleware resume payload for a single pending tool call."""
+    if decision == "approve":
+        return {"decisions": [{"type": "approve"}]}
+
+    if decision == "edit":
+        tool_args = tool_call["args"]
+        return {
+            "decisions": [
+                {
+                    "type": "edit",
+                    "edited_action": {
+                        "name": tool_call["name"],
+                        "args": {
+                            "summary": new_title,
+                            "start_time": tool_args.get('start_time'),
+                            "end_time": tool_args.get('end_time'),
+                            "description": tool_args.get('description', '')
+                        }
+                    }
+                }
+            ]
+        }
+
+    if decision == "reject":
+        # The middleware answers the open tool call with this message,
+        # keeping OpenAI's tool_call / tool_message pairing intact
+        return {"decisions": [{"type": "reject", "message": REJECTION_MESSAGE}]}
+
+    raise ValueError(f"Unknown decision: {decision!r}. Expected one of {VALID_DECISIONS}.")
+
+def ask_for_decision():
+    """Prompts until the user types a valid decision, so a typo is not treated as a rejection."""
+    while True:
+        decision = input("\nEnter decision (approve / reject / edit): ").strip().lower()
+        if decision in VALID_DECISIONS:
+            return decision
+        print(f"Invalid decision '{decision}'. Please type one of: {', '.join(VALID_DECISIONS)}.")
 
 def run_scheduler_interaction():
     # Fresh structural trace identifier tag
@@ -30,59 +70,25 @@ def run_scheduler_interaction():
             return
 
         tool_call = pending_calls[0]
-        tool_call_id = tool_call["id"]
         tool_args = tool_call["args"]
         
         print(f"\nProposed Event: '{tool_args.get('summary')}'")
         print(f"Time: {tool_args.get('start_time')} to {tool_args.get('end_time')}")
         
-        decision = input("\nEnter decision (approve / reject / edit): ").strip().lower()
-        tool_name = tool_call["name"]
-        
+        decision = ask_for_decision()
+        new_title = None
+
         if decision == "approve":
             print("\nResuming thread with human approval...")
-            resume_payload = {
-                "decisions": [
-                    {
-                        "type": "approve"
-                    }
-                ]
-            }
-            final_state = agent.invoke(Command(resume=resume_payload), config=config)
-            print("\nFinal Output:", final_state["messages"][-1].content)
-            
         elif decision == "edit":
             new_title = input("Enter alternative title: ").strip()
             print("\nResuming thread with edited arguments...")
-            resume_payload = {
-                "decisions": [
-                    {
-                        "type": "edit",
-                        "edited_action": {
-                            "name": tool_name,
-                            "args": {
-                                "summary": new_title,
-                                "start_time": tool_args.get('start_time'),
-                                "end_time": tool_args.get('end_time'),
-                                "description": tool_args.get('description', '')
-                            }
-                        }
-                    }
-                ]
-            }
-            final_state = agent.invoke(Command(resume=resume_payload), config=config)
-            print("\nFinal Output:", final_state["messages"][-1].content)
-            
         else:
             print("\nCanceling task and closing open tool ID...")
-            # If rejected, complete OpenAI's historical pairing dependency structure
-            rejection = ToolMessage(
-                content="Action canceled by user.",
-                status="error",
-                tool_call_id=tool_call_id
-            )
-            final_state = agent.invoke({"messages": [rejection]}, config=config)
-            print("\nFinal Output:", final_state["messages"][-1].content)
+
+        resume_payload = build_resume_payload(decision, tool_call, new_title)
+        final_state = agent.invoke(Command(resume=resume_payload), config=config)
+        print("\nFinal Output:", final_state["messages"][-1].content)
     else:
         print("\nProcess finished with no interruptions required.")
         print("Final Output:", state["messages"][-1].content)
